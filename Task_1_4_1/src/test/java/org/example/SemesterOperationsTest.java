@@ -159,7 +159,7 @@ public class SemesterOperationsTest {
     @Test
     void removeLastGradeFromNonexistentSubject() {
         Semester semester = new Semester();
-        semester.addSubject(new Subject("Математика", Subject.AssessmentType.DIFFERENTIATED_CREDIT));
+        semester.addSubject(new Subject("Химия", Subject.AssessmentType.DIFFERENTIATED_CREDIT));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> semester.removeLastGrade("Физика")

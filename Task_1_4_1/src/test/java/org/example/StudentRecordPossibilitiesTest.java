@@ -394,7 +394,8 @@ public class StudentRecordPossibilitiesTest {
                                     grades(19, Grade.EXCELLENT, 19),
                                     credits,
                                     Grade.EXCELLENT
-                            );}
+                            );
+                        }
                 )
         );
     }
