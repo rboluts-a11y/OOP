@@ -1,14 +1,20 @@
 package org.example;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
+import java.util.List;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 public class StudentRecordPossibilitiesTest {
+
     private static final double EPS = 0.001;
 
     private static final int[] DIFFERENTIATED_CREDITS_PER_SEMESTER = {
@@ -23,15 +29,8 @@ public class StudentRecordPossibilitiesTest {
             3, 2, 0, 0, 0, 0, 1, 1
     };
 
-    private Grade[] grades(int count, Grade grade) {
-        Grade[] result = new Grade[count];
-        Arrays.fill(result, grade);
-        return result;
-    }
-
-    private StudentRecord createFullStudyPlanRecord(
-            StudentRecord.StudyForm studyForm,
-            int currentSemester,
+    private static void addFullStudyPlan(
+            StudentRecord record,
             Grade[] differentiatedGrades,
             Grade[] examGrades,
             Grade[] creditGrades,
@@ -42,51 +41,32 @@ public class StudentRecordPossibilitiesTest {
                 || creditGrades.length != 7) {
             throw new IllegalArgumentException("Неправильное количество оценок");
         }
-        StudentRecord record = createRecord(
-                studyForm,
-                8,
-                currentSemester
-        );
-        int differentiatedIndex = 0;
+        int diffIndex = 0;
         int examIndex = 0;
         int creditIndex = 0;
         for (int semester = 1; semester <= 8; semester++) {
             for (int i = 1; i <= DIFFERENTIATED_CREDITS_PER_SEMESTER[semester - 1]; i++) {
-                addSubject(
-                        record,
-                        semester,
-                        "S" + semester + " Дифф. зачёт " + i,
+                add(record, semester, "S" + semester + " Дифф. зачёт " + i,
                         Subject.AssessmentType.DIFFERENTIATED_CREDIT,
-                        differentiatedGrades[differentiatedIndex++]
-                );
+                        differentiatedGrades[diffIndex++]);
             }
             for (int i = 1; i <= EXAMS_PER_SEMESTER[semester - 1]; i++) {
-                addSubject(
-                        record,
-                        semester,
-                        "S" + semester + " Экзамен " + i,
+                add(record, semester, "S" + semester + " Экзамен " + i,
                         Subject.AssessmentType.EXAM,
-                        examGrades[examIndex++]
-                );
+                        examGrades[examIndex++]);
             }
-
             for (int i = 1; i <= CREDITS_PER_SEMESTER[semester - 1]; i++) {
-                addSubject(
-                        record,
-                        semester,
-                        "S" + semester + " Зачёт " + i,
+                add(record, semester, "S" + semester + " Зачёт " + i,
                         Subject.AssessmentType.CREDIT,
-                        creditGrades[creditIndex++]
-                );
+                        creditGrades[creditIndex++]);
             }
         }
         if (qualificationWorkGrade != null) {
             record.addQualificationWorkGrade(qualificationWorkGrade);
         }
-        return record;
     }
 
-    private StudentRecord createRecord(
+    private static StudentRecord createRecord(
             StudentRecord.StudyForm studyForm,
             int numberOfSemesters,
             int currentSemesterNumber
@@ -99,429 +79,343 @@ public class StudentRecordPossibilitiesTest {
         return record;
     }
 
-    private void addSubject(
+    private static void add(
             StudentRecord record,
-            int semesterNumber,
+            int semester,
             String name,
-            Subject.AssessmentType assessmentType,
+            Subject.AssessmentType type,
             Grade... grades
     ) {
-        record.addSubject(
-                semesterNumber,
-                new Subject(name, assessmentType)
-        );
+        record.addSubject(semester, new Subject(name, type));
         for (Grade grade : grades) {
-            record.addGrade(semesterNumber, name, grade);
+            record.addGrade(semester, name, grade);
         }
     }
 
-    private void addSubjectsWithGrade(
+    private static void addMany(
             StudentRecord record,
-            int semesterNumber,
-            String namePrefix,
-            Subject.AssessmentType assessmentType,
+            int semester,
+            String prefix,
+            Subject.AssessmentType type,
             Grade grade,
             int count
     ) {
         for (int i = 1; i <= count; i++) {
-            addSubject(record, semesterNumber, namePrefix + i, assessmentType, grade);
+            add(record, semester, prefix + i, type, grade);
         }
     }
 
-    @Test
-    void emptyRecordHasNoAverageButAllowsFutureResults() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.PAID, 1, 1);
-        assertEquals(0.0, record.getAverageScore(), EPS);
-        assertFalse(record.canTransferToBudget());
-        assertTrue(record.canGetRedDiploma());
-        assertTrue(record.canGetIncreasedScholarship());
+    private static Grade[] grades(int count, Grade defaultGrade, int excellentCount) {
+        Grade[] result = new Grade[count];
+        Arrays.fill(result, defaultGrade);
+        for (int i = 0; i < excellentCount; i++) {
+            result[i] = Grade.EXCELLENT;
+        }
+        return result;
     }
 
-    @Test
-    void averageUsesLastGradesAndIgnoresOrdinaryCredits() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.PAID, 2, 2);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.SATISFACTORY,
-                Grade.EXCELLENT
-        );
-        addSubject(
-                record, 1, "Физика",
-                Subject.AssessmentType.DIFFERENTIATED_CREDIT,
-                Grade.GOOD
-        );
-        addSubject(
-                record, 1, "Физкультура",
-                Subject.AssessmentType.CREDIT,
-                Grade.PASS
-        );
-        addSubject(
-                record, 2, "Программирование",
-                Subject.AssessmentType.EXAM,
-                Grade.GOOD
-        );
-        addSubject(
-                record, 2, "История",
-                Subject.AssessmentType.CREDIT,
-                Grade.PASS
-        );
-        assertEquals(4.33, record.getAverageScore(), EPS);
-        assertTrue(record.canTransferToBudget());
-        assertTrue(record.canGetRedDiploma());
-        assertFalse(record.canGetIncreasedScholarship());
+    private static Grade[] grades(int count, Grade grade) {
+        Grade[] result = new Grade[count];
+        Arrays.fill(result, grade);
+        return result;
     }
 
-    @Test
-    void ordinaryCreditsDoNotAffectAverageOrScholarship() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.BUDGET, 1, 1);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.EXCELLENT
+    private static Arguments scenario(
+            String name,
+            StudentRecord.StudyForm studyForm,
+            int semesters,
+            int currentSemester,
+            double average,
+            boolean transfer,
+            boolean redDiploma,
+            boolean scholarship,
+            Consumer<StudentRecord> setup
+    ) {
+        StudentRecord record = createRecord(studyForm, semesters, currentSemester);
+        setup.accept(record);
+        return Arguments.of(
+                name, record, average, transfer, redDiploma, scholarship
         );
-        addSubject(
-                record, 1, "Физика",
-                Subject.AssessmentType.DIFFERENTIATED_CREDIT,
-                Grade.GOOD
-        );
-        addSubject(
-                record, 1, "Физкультура",
-                Subject.AssessmentType.CREDIT,
-                Grade.PASS
-        );
-        assertEquals(4.5, record.getAverageScore(), EPS);
-        assertFalse(record.canTransferToBudget());
-        assertTrue(record.canGetRedDiploma());
-        assertTrue(record.canGetIncreasedScholarship());
     }
 
-    @Test
-    void budgetStudentCannotTransferToBudgetAgain() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.BUDGET, 2, 2);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.EXCELLENT
+    private static List<Arguments> possibilityScenarios() {
+        return List.of(
+                scenario("Empty record",
+                        StudentRecord.StudyForm.PAID, 1, 1,
+                        0.0, false, true, true,
+                        record -> {}),
+                scenario("Average uses last grades and ignores ordinary credits",
+                        StudentRecord.StudyForm.PAID, 2, 2,
+                        4.33, true, true, false,
+                        record -> {
+                            add(record, 1, "Математический анализ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.SATISFACTORY, Grade.EXCELLENT);
+                            add(record, 1, "Физика",
+                                    Subject.AssessmentType.DIFFERENTIATED_CREDIT,
+                                    Grade.GOOD);
+                            add(record, 1, "Физкультура",
+                                    Subject.AssessmentType.CREDIT,
+                                    Grade.PASS);
+                            add(record, 2, "Программирование",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.GOOD);
+                            add(record, 2, "История",
+                                    Subject.AssessmentType.CREDIT,
+                                    Grade.PASS);
+                        }),
+                scenario("Ordinary credits do not affect average or scholarship",
+                        StudentRecord.StudyForm.BUDGET, 1, 1,
+                        4.5, false, true, true,
+                        record -> {
+                            add(record, 1, "Математический анализ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.EXCELLENT);
+                            add(record, 1, "Физика",
+                                    Subject.AssessmentType.DIFFERENTIATED_CREDIT,
+                                    Grade.GOOD);
+                            add(record, 1, "Физкультура",
+                                    Subject.AssessmentType.CREDIT,
+                                    Grade.PASS);
+                        }),
+                scenario("Budget student cannot transfer to budget again",
+                        StudentRecord.StudyForm.BUDGET, 2, 2,
+                        5.0, false, true, true,
+                        record -> {
+                            add(record, 1, "Математический анализ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.EXCELLENT);
+                            add(record, 2, "Программирование",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.EXCELLENT);
+                        }),
+                scenario("Paid student cannot transfer before second semester",
+                        StudentRecord.StudyForm.PAID, 1, 1,
+                        5.0, false, true, true,
+                        record -> add(record, 1, "Математический анализ",
+                                Subject.AssessmentType.EXAM,
+                                Grade.EXCELLENT)),
+                scenario("Differentiated credit with grade three does not prevent transfer",
+                        StudentRecord.StudyForm.PAID, 2, 2,
+                        3.67, true, false, false,
+                        record -> {
+                            add(record, 1, "Математический анализ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.GOOD);
+                            add(record, 2, "Физика",
+                                    Subject.AssessmentType.DIFFERENTIATED_CREDIT,
+                                    Grade.SATISFACTORY);
+                            add(record, 2, "Программирование",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.GOOD);
+                        }),
+                scenario("Exam with grade three prevents transfer",
+                        StudentRecord.StudyForm.PAID, 2, 2,
+                        4.0, false, false, false,
+                        record -> {
+                            add(record, 1, "Математический анализ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.SATISFACTORY);
+                            add(record, 2, "Программирование",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.EXCELLENT);
+                        }),
+                scenario("Transfer checks only two last semesters",
+                        StudentRecord.StudyForm.PAID, 3, 3,
+                        4.0, true, false, true,
+                        record -> {
+                            add(record, 1, "Математический анализ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.SATISFACTORY);
+                            add(record, 2, "Физика",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.GOOD);
+                            add(record, 3, "Программирование",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.EXCELLENT);
+                        }),
+                scenario("Unresolved fail in ordinary credit",
+                        StudentRecord.StudyForm.PAID, 2, 2,
+                        5.0, false, false, false,
+                        record -> {
+                            add(record, 1, "Математический анализ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.EXCELLENT);
+                            add(record, 2, "Физкультура",
+                                    Subject.AssessmentType.CREDIT,
+                                    Grade.FAIL);
+                        }),
+                scenario("Retake uses last grade but prevents increased scholarship",
+                        StudentRecord.StudyForm.PAID, 2, 2,
+                        4.5, true, true, false,
+                        record -> {
+                            add(record, 1, "Математический анализ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.SATISFACTORY, Grade.EXCELLENT);
+                            add(record, 2, "Физика",
+                                    Subject.AssessmentType.DIFFERENTIATED_CREDIT,
+                                    Grade.GOOD);
+                        }),
+                scenario("Scholarship in first semester checks only first semester",
+                        StudentRecord.StudyForm.BUDGET, 2, 1,
+                        4.0, false, false, true,
+                        record -> {
+                            add(record, 1, "Математический анализ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.EXCELLENT);
+                            add(record, 2, "Физика",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.SATISFACTORY);
+                        }),
+                scenario("Scholarship in later semester checks only two last semesters",
+                        StudentRecord.StudyForm.PAID, 3, 3,
+                        4.0, true, false, true,
+                        record -> {
+                            add(record, 1, "Математический анализ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.SATISFACTORY);
+                            add(record, 2, "Физика",
+                                    Subject.AssessmentType.DIFFERENTIATED_CREDIT,
+                                    Grade.GOOD);
+                            add(record, 3, "Программирование",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.EXCELLENT);
+                        }),
+                scenario("Scholarship is unavailable after retake",
+                        StudentRecord.StudyForm.PAID, 2, 2,
+                        4.5, true, true, false,
+                        record -> {
+                            add(record, 1, "Математический анализ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.GOOD, Grade.EXCELLENT);
+                            add(record, 2, "Физика",
+                                    Subject.AssessmentType.DIFFERENTIATED_CREDIT,
+                                    Grade.GOOD);
+                        }),
+                scenario("Scholarship is unavailable with grade below four",
+                        StudentRecord.StudyForm.PAID, 2, 2,
+                        3.5, false, false, false,
+                        record -> {
+                            add(record, 1, "Математический анализ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.GOOD);
+                            add(record, 2, "Физика",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.SATISFACTORY);
+                        }),
+                scenario("Red diploma is impossible with final grade below four",
+                        StudentRecord.StudyForm.BUDGET, 1, 1,
+                        4.96, false, false, false,
+                        record -> {
+                            addMany(record, 1, "Дифференцированный зачёт ",
+                                    Subject.AssessmentType.DIFFERENTIATED_CREDIT,
+                                    Grade.EXCELLENT, 35);
+                            addMany(record, 1, "Экзамен — отлично ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.EXCELLENT, 18);
+                            add(record, 1, "Последний экзамен",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.SATISFACTORY);
+                            record.addQualificationWorkGrade(Grade.EXCELLENT);
+                        }),
+                scenario("Red diploma requires excellent qualification work",
+                        StudentRecord.StudyForm.BUDGET, 1, 1,
+                        4.76, false, false, true,
+                        record -> {
+                            addMany(record, 1, "Дифференцированный зачёт — отлично ",
+                                    Subject.AssessmentType.DIFFERENTIATED_CREDIT,
+                                    Grade.EXCELLENT, 30);
+                            addMany(record, 1, "Дифференцированный зачёт — хорошо ",
+                                    Subject.AssessmentType.DIFFERENTIATED_CREDIT,
+                                    Grade.GOOD, 5);
+                            addMany(record, 1, "Экзамен — отлично ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.EXCELLENT, 11);
+                            addMany(record, 1, "Экзамен — хорошо ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.GOOD, 8);
+                            record.addQualificationWorkGrade(Grade.GOOD);
+                        }),
+                scenario("Fail in ordinary credit does not affect average",
+                        StudentRecord.StudyForm.PAID, 2, 2,
+                        5.0, false, false, false,
+                        record -> {
+                            addMany(record, 1, "Дифференцированный зачёт ",
+                                    Subject.AssessmentType.DIFFERENTIATED_CREDIT,
+                                    Grade.EXCELLENT, 35);
+                            addMany(record, 1, "Экзамен ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.EXCELLENT, 19);
+                            add(record, 2, "Физкультура",
+                                    Subject.AssessmentType.CREDIT,
+                                    Grade.FAIL);
+                            record.addQualificationWorkGrade(Grade.EXCELLENT);
+                        }),
+                scenario("Fail in graded subject affects all four results",
+                        StudentRecord.StudyForm.PAID, 2, 2,
+                        3.5, false, false, false,
+                        record -> {
+                            add(record, 1, "Математический анализ",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.FAIL);
+                            add(record, 2, "Физика",
+                                    Subject.AssessmentType.EXAM,
+                                    Grade.EXCELLENT);
+                        }),
+                scenario("Red diploma is possible at minimum excellent grade ratio",
+                        StudentRecord.StudyForm.BUDGET, 8, 8,
+                        4.76, false, true, true,
+                        record -> addFullStudyPlan(
+                                record,
+                                grades(35, Grade.GOOD, 30),
+                                grades(19, Grade.GOOD, 11),
+                                grades(7, Grade.PASS),
+                                Grade.EXCELLENT
+                        )),
+                scenario("Red diploma is impossible below minimum excellent grade ratio",
+                        StudentRecord.StudyForm.BUDGET, 8, 8,
+                        4.74, false, false, true,
+                        record -> addFullStudyPlan(
+                                record,
+                                grades(35, Grade.GOOD, 29),
+                                grades(19, Grade.GOOD, 11),
+                                grades(7, Grade.PASS),
+                                Grade.EXCELLENT
+                        )),
+                scenario("Fail in last ordinary credit prevents transfer and red diploma",
+                        StudentRecord.StudyForm.PAID, 8, 8,
+                        5.0, false, false, false,
+                        record -> {
+                            Grade[] credits = grades(7, Grade.PASS);
+                            credits[6] = Grade.FAIL;
+                            addFullStudyPlan(
+                                    record,
+                                    grades(35, Grade.EXCELLENT, 35),
+                                    grades(19, Grade.EXCELLENT, 19),
+                                    credits,
+                                    Grade.EXCELLENT
+                            );}
+                )
         );
-        addSubject(
-                record, 2, "Программирование",
-                Subject.AssessmentType.EXAM,
-                Grade.EXCELLENT
-        );
-        assertEquals(5.0, record.getAverageScore(), EPS);
-        assertFalse(record.canTransferToBudget());
-        assertTrue(record.canGetRedDiploma());
-        assertTrue(record.canGetIncreasedScholarship());
     }
 
-    @Test
-    void paidStudentCannotTransferBeforeSecondSemester() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.PAID, 1, 1);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.EXCELLENT
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("possibilityScenarios")
+    void studentRecordPossibilities(
+            String name,
+            StudentRecord record,
+            double expectedAverage,
+            boolean expectedTransfer,
+            boolean expectedRedDiploma,
+            boolean expectedScholarship
+    ) {
+        assertAll(
+                name,
+                () -> assertEquals(expectedAverage, record.getAverageScore(), EPS),
+                () -> assertEquals(expectedTransfer, record.canTransferToBudget()),
+                () -> assertEquals(expectedRedDiploma, record.canGetRedDiploma()),
+                () -> assertEquals(expectedScholarship, record.canGetIncreasedScholarship())
         );
-        assertEquals(5.0, record.getAverageScore(), EPS);
-        assertFalse(record.canTransferToBudget());
-        assertTrue(record.canGetRedDiploma());
-        assertTrue(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void differentiatedCreditWithGradeThreeDoesNotPreventTransfer() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.PAID, 2, 2);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.GOOD
-        );
-        addSubject(
-                record, 2, "Физика",
-                Subject.AssessmentType.DIFFERENTIATED_CREDIT,
-                Grade.SATISFACTORY
-        );
-        addSubject(
-                record, 2, "Программирование",
-                Subject.AssessmentType.EXAM,
-                Grade.GOOD
-        );
-        assertEquals(3.67, record.getAverageScore(), EPS);
-        assertTrue(record.canTransferToBudget());
-        assertFalse(record.canGetRedDiploma());
-        assertFalse(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void examWithGradeThreePreventsTransfer() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.PAID, 2, 2);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.SATISFACTORY
-        );
-        addSubject(
-                record, 2, "Программирование",
-                Subject.AssessmentType.EXAM,
-                Grade.EXCELLENT
-        );
-        assertEquals(4.0, record.getAverageScore(), EPS);
-        assertFalse(record.canTransferToBudget());
-        assertFalse(record.canGetRedDiploma());
-        assertFalse(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void transferChecksOnlyTwoLastSemesters() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.PAID, 3, 3);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.SATISFACTORY
-        );
-        addSubject(
-                record, 2, "Физика",
-                Subject.AssessmentType.EXAM,
-                Grade.GOOD
-        );
-        addSubject(
-                record, 3, "Программирование",
-                Subject.AssessmentType.EXAM,
-                Grade.EXCELLENT
-        );
-        assertEquals(4.0, record.getAverageScore(), EPS);
-        assertTrue(record.canTransferToBudget());
-        assertFalse(record.canGetRedDiploma());
-        assertTrue(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void unresolvedFailInOrdinaryCreditPreventsTransferAndRedDiploma() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.PAID, 2, 2);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.EXCELLENT
-        );
-        addSubject(
-                record, 2, "Физкультура",
-                Subject.AssessmentType.CREDIT,
-                Grade.FAIL
-        );
-        assertEquals(5.0, record.getAverageScore(), EPS);
-        assertFalse(record.canTransferToBudget());
-        assertFalse(record.canGetRedDiploma());
-        assertFalse(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void retakeUsesLastGradeButPreventsIncreasedScholarship() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.PAID, 2, 2);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.SATISFACTORY,
-                Grade.EXCELLENT
-        );
-        addSubject(
-                record, 2, "Физика",
-                Subject.AssessmentType.DIFFERENTIATED_CREDIT,
-                Grade.GOOD
-        );
-        assertEquals(4.5, record.getAverageScore(), EPS);
-        assertTrue(record.canTransferToBudget());
-        assertTrue(record.canGetRedDiploma());
-        assertFalse(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void scholarshipInFirstSemesterChecksOnlyFirstSemester() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.BUDGET, 2, 1);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.EXCELLENT
-        );
-        addSubject(
-                record, 2, "Физика",
-                Subject.AssessmentType.EXAM,
-                Grade.SATISFACTORY
-        );
-        assertEquals(4.0, record.getAverageScore(), EPS);
-        assertFalse(record.canTransferToBudget());
-        assertFalse(record.canGetRedDiploma());
-        assertTrue(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void scholarshipInLaterSemesterChecksOnlyTwoLastSemesters() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.PAID, 3, 3);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.SATISFACTORY
-        );
-        addSubject(
-                record, 2, "Физика",
-                Subject.AssessmentType.DIFFERENTIATED_CREDIT,
-                Grade.GOOD
-        );
-        addSubject(
-                record, 3, "Программирование",
-                Subject.AssessmentType.EXAM,
-                Grade.EXCELLENT
-        );
-        assertEquals(4.0, record.getAverageScore(), EPS);
-        assertTrue(record.canTransferToBudget());
-        assertFalse(record.canGetRedDiploma());
-        assertTrue(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void scholarshipIsUnavailableAfterRetakeInLastTwoSemesters() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.PAID, 2, 2);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.GOOD,
-                Grade.EXCELLENT
-        );
-        addSubject(
-                record, 2, "Физика",
-                Subject.AssessmentType.DIFFERENTIATED_CREDIT,
-                Grade.GOOD
-        );
-        assertEquals(4.5, record.getAverageScore(), EPS);
-        assertTrue(record.canTransferToBudget());
-        assertTrue(record.canGetRedDiploma());
-        assertFalse(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void scholarshipIsUnavailableWithGradeBelowFourInLastTwoSemesters() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.PAID, 2, 2);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.GOOD
-        );
-        addSubject(
-                record, 2, "Физика",
-                Subject.AssessmentType.EXAM,
-                Grade.SATISFACTORY
-        );
-        assertEquals(3.5, record.getAverageScore(), EPS);
-        assertFalse(record.canTransferToBudget());
-        assertFalse(record.canGetRedDiploma());
-        assertFalse(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void redDiplomaIsImpossibleWithAnyFinalGradeBelowFour() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.BUDGET, 1, 1);
-        addSubjectsWithGrade(
-                record, 1, "Дифференцированный зачёт ",
-                Subject.AssessmentType.DIFFERENTIATED_CREDIT,
-                Grade.EXCELLENT,
-                35
-        );
-        addSubjectsWithGrade(
-                record, 1, "Экзамен — отлично ",
-                Subject.AssessmentType.EXAM,
-                Grade.EXCELLENT,
-                18
-        );
-        addSubject(
-                record, 1, "Последний экзамен",
-                Subject.AssessmentType.EXAM,
-                Grade.SATISFACTORY
-        );
-        record.addQualificationWorkGrade(Grade.EXCELLENT);
-        assertEquals(4.96, record.getAverageScore(), EPS);
-        assertFalse(record.canTransferToBudget());
-        assertFalse(record.canGetRedDiploma());
-        assertFalse(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void redDiplomaRequiresExcellentQualificationWork() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.BUDGET, 1, 1);
-        addSubjectsWithGrade(
-                record, 1, "Дифференцированный зачёт — отлично ",
-                Subject.AssessmentType.DIFFERENTIATED_CREDIT,
-                Grade.EXCELLENT,
-                30
-        );
-        addSubjectsWithGrade(
-                record, 1, "Дифференцированный зачёт — хорошо ",
-                Subject.AssessmentType.DIFFERENTIATED_CREDIT,
-                Grade.GOOD,
-                5
-        );
-        addSubjectsWithGrade(
-                record, 1, "Экзамен — отлично ",
-                Subject.AssessmentType.EXAM,
-                Grade.EXCELLENT,
-                11
-        );
-        addSubjectsWithGrade(
-                record, 1, "Экзамен — хорошо ",
-                Subject.AssessmentType.EXAM,
-                Grade.GOOD,
-                8
-        );
-        record.addQualificationWorkGrade(Grade.GOOD);
-        assertEquals(4.76, record.getAverageScore(), EPS);
-        assertFalse(record.canTransferToBudget());
-        assertFalse(record.canGetRedDiploma());
-        assertTrue(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void failInOrdinaryCreditDoesNotAffectAverageButPreventsRedDiplomaAndScholarship() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.PAID, 2, 2);
-        addSubjectsWithGrade(
-                record, 1, "Дифференцированный зачёт ",
-                Subject.AssessmentType.DIFFERENTIATED_CREDIT,
-                Grade.EXCELLENT,
-                35
-        );
-        addSubjectsWithGrade(
-                record, 1, "Экзамен ",
-                Subject.AssessmentType.EXAM,
-                Grade.EXCELLENT,
-                19
-        );
-        addSubject(
-                record, 2, "Физкультура",
-                Subject.AssessmentType.CREDIT,
-                Grade.FAIL
-        );
-        record.addQualificationWorkGrade(Grade.EXCELLENT);
-        assertEquals(5.0, record.getAverageScore(), EPS);
-        assertFalse(record.canTransferToBudget());
-        assertFalse(record.canGetRedDiploma());
-        assertFalse(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void failInGradedSubjectAffectsAllFourResults() {
-        StudentRecord record = createRecord(StudentRecord.StudyForm.PAID, 2, 2);
-        addSubject(
-                record, 1, "Математический анализ",
-                Subject.AssessmentType.EXAM,
-                Grade.FAIL
-        );
-        addSubject(
-                record, 2, "Физика",
-                Subject.AssessmentType.EXAM,
-                Grade.EXCELLENT
-        );
-        assertEquals(3.5, record.getAverageScore(), EPS);
-        assertFalse(record.canTransferToBudget());
-        assertFalse(record.canGetRedDiploma());
-        assertFalse(record.canGetIncreasedScholarship());
     }
 
     @Test
@@ -529,84 +423,8 @@ public class StudentRecordPossibilitiesTest {
         StudentRecord record = new StudentRecord(StudentRecord.StudyForm.PAID);
         record.addSemester();
         assertEquals(0.0, record.getAverageScore(), EPS);
-        assertThrows(
-                IllegalStateException.class,
-                record::canTransferToBudget
-        );
+        assertThrows(IllegalStateException.class, record::canTransferToBudget);
         assertTrue(record.canGetRedDiploma());
-        assertThrows(
-                IllegalStateException.class,
-                record::canGetIncreasedScholarship
-        );
-    }
-
-    @Test
-    void redDiplomaIsPossibleAtMinimumExcellentGradeRatio() {
-        Grade[] differentiatedGrades = grades(35, Grade.GOOD);
-        Grade[] examGrades = grades(19, Grade.GOOD);
-        Grade[] creditGrades = grades(7, Grade.PASS);
-        for (int i = 0; i < 30; i++) {
-            differentiatedGrades[i] = Grade.EXCELLENT;
-        }
-        for (int i = 0; i < 11; i++) {
-            examGrades[i] = Grade.EXCELLENT;
-        }
-        StudentRecord record = createFullStudyPlanRecord(
-                StudentRecord.StudyForm.BUDGET,
-                8,
-                differentiatedGrades,
-                examGrades,
-                creditGrades,
-                Grade.EXCELLENT
-        );
-        assertEquals(4.76, record.getAverageScore(), 0.001);
-        assertFalse(record.canTransferToBudget());
-        assertTrue(record.canGetRedDiploma());
-        assertTrue(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void redDiplomaIsImpossibleBelowMinimumExcellentGradeRatio() {
-        Grade[] differentiatedGrades = grades(35, Grade.GOOD);
-        Grade[] examGrades = grades(19, Grade.GOOD);
-        Grade[] creditGrades = grades(7, Grade.PASS);
-        for (int i = 0; i < 29; i++) {
-            differentiatedGrades[i] = Grade.EXCELLENT;
-        }
-        for (int i = 0; i < 11; i++) {
-            examGrades[i] = Grade.EXCELLENT;
-        }
-        StudentRecord record = createFullStudyPlanRecord(
-                StudentRecord.StudyForm.BUDGET,
-                8,
-                differentiatedGrades,
-                examGrades,
-                creditGrades,
-                Grade.EXCELLENT
-        );
-        assertEquals(4.74, record.getAverageScore(), 0.001);
-        assertFalse(record.canTransferToBudget());
-        assertFalse(record.canGetRedDiploma());
-        assertTrue(record.canGetIncreasedScholarship());
-    }
-
-    @Test
-    void failInLastOrdinaryCreditPreventsTransferAndRedDiploma() {
-        Grade[] differentiatedGrades = grades(35, Grade.EXCELLENT);
-        Grade[] examGrades = grades(19, Grade.EXCELLENT);
-        Grade[] creditGrades = grades(7, Grade.PASS);
-        creditGrades[6] = Grade.FAIL;
-        StudentRecord record = createFullStudyPlanRecord(
-                StudentRecord.StudyForm.PAID,
-                8,
-                differentiatedGrades,
-                examGrades,
-                creditGrades,
-                Grade.EXCELLENT
-        );
-        assertEquals(5.0, record.getAverageScore(), 0.001);
-        assertFalse(record.canTransferToBudget());
-        assertFalse(record.canGetRedDiploma());
-        assertFalse(record.canGetIncreasedScholarship());
+        assertThrows(IllegalStateException.class, record::canGetIncreasedScholarship);
     }
 }
