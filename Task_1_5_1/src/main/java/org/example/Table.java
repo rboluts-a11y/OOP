@@ -199,7 +199,8 @@ public class Table extends Element {
             }
             if (header != null && alignments.length != header.size()) {
                 throw new IllegalArgumentException(
-                        "Количество элементов выравнивания должно соответствовать количеству столбцов"
+                        "Количество элементов выравнивания должно " +
+                                "соответствовать количеству столбцов"
                 );
             }
             for (int alignment : alignments) {
@@ -267,7 +268,8 @@ public class Table extends Element {
                 if (alignments != null
                         && alignments.length != values.length) {
                     throw new IllegalArgumentException(
-                            "Количество элементов выравнивания должно соответствовать количеству столбцов"
+                            "Количество элементов выравнивания должно " +
+                                    "соответствовать количеству столбцов"
                     );
                 }
             } else {

@@ -147,10 +147,7 @@ class MarkdownListTest {
 
     @Test
     void constructorCreatesDefensiveCopyOfElements() {
-        Element[] elements = {
-                new Text("First"),
-                new Text("Second")
-        };
+        Element[] elements = { new Text("First"), new Text("Second") };
         MarkdownList.Ordered list = new MarkdownList.Ordered(elements);
         elements[0] = new Text("Changed");
         assertEquals(

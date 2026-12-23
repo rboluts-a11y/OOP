@@ -161,9 +161,7 @@ class HeadingTest {
 
     @Test
     void changesToOriginalArrayDoNotAffectHeading() {
-        Element[] elements = {
-                new Text("Original")
-        };
+        Element[] elements = { new Text("Original") };
         Heading heading = new Heading(1, elements);
         elements[0] = new Text("Changed");
         assertEquals("# Original", heading.toMarkdown());

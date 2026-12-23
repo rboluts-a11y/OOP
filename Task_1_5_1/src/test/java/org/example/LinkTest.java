@@ -290,10 +290,7 @@ class LinkTest {
 
     @Test
     void changesToOriginalArrayDoNotAffectLink() {
-        Element[] elements = {
-                new Text("Original"),
-                new Text.Bold("Text")
-        };
+        Element[] elements = { new Text("Original"), new Text.Bold("Text") };
         Link link = new Link("https://example.com", elements);
         elements[0] = new Text("Changed");
         assertEquals(

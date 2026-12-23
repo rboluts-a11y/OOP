@@ -42,7 +42,7 @@ class TaskTest {
     @Test
     void taskSupportsComposedElements() {
         Task task = new Task(
-                new Text.Bold("Learn ") ,
+                new Text.Bold("Learn "),
                 true
         );
         assertEquals("[x] **Learn **", task.toMarkdown());
