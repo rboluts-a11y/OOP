@@ -1,6 +1,8 @@
+
 package org.example;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -19,12 +21,19 @@ import java.util.Objects;
  * Для создания таблицы используется {@link Builder}.
  */
 public class Table extends Element {
-    public static final int ALIGN_LEFT = 0;
-    public static final int ALIGN_CENTER = 1;
-    public static final int ALIGN_RIGHT = 2;
+
+    /**
+     * Определяет выравнивание содержимого столбцов таблицы.
+     */
+    public enum Alignment {
+        LEFT,
+        CENTER,
+        RIGHT
+    }
+
     private final List<Element> header;
     private final List<List<Element>> rows;
-    private final int[] alignments;
+    private final Alignment[] alignments;
     private final int[] columnWidths;
 
     /**
@@ -37,7 +46,7 @@ public class Table extends Element {
     private Table(
             List<Element> header,
             List<List<Element>> rows,
-            int[] alignments
+            Alignment[] alignments
     ) {
         this.header = List.copyOf(header);
         this.rows = rows.stream().map(List::copyOf).toList();
@@ -72,15 +81,18 @@ public class Table extends Element {
      */
     private int[] calculateColumnWidths() {
         int[] widths = new int[header.size()];
+
         for (int i = 0; i < header.size(); i++) {
             widths[i] = header.get(i).toMarkdown().length();
         }
+
         for (List<Element> row : rows) {
             for (int i = 0; i < row.size(); i++) {
                 int cellLength = row.get(i).toMarkdown().length();
                 widths[i] = Math.max(widths[i], cellLength);
             }
         }
+
         return widths;
     }
 
@@ -94,13 +106,16 @@ public class Table extends Element {
     @Override
     public String toMarkdown() {
         StringBuilder result = new StringBuilder();
+
         appendRow(result, header);
         result.append('\n');
         appendAlignmentRow(result);
+
         for (List<Element> row : rows) {
             result.append('\n');
             appendRow(result, row);
         }
+
         return result.toString();
     }
 
@@ -112,11 +127,13 @@ public class Table extends Element {
      */
     private void appendRow(StringBuilder result, List<Element> row) {
         result.append("| ");
+
         for (int i = 0; i < row.size(); i++) {
             String content = row.get(i).toMarkdown();
             result.append(padCell(content, columnWidths[i], alignments[i]));
             result.append(" | ");
         }
+
         result.setLength(result.length() - 1);
     }
 
@@ -128,15 +145,24 @@ public class Table extends Element {
      * @param alignment выравнивание содержимого
      * @return дополненное содержимое ячейки
      */
-    private String padCell(String content, int width, int alignment) {
+    private String padCell(
+            String content,
+            int width,
+            Alignment alignment
+    ) {
         int padding = width - content.length();
+
         int leftPadding = switch (alignment) {
-            case ALIGN_RIGHT -> padding;
-            case ALIGN_CENTER -> padding / 2;
-            default -> 0;
+            case RIGHT -> padding;
+            case CENTER -> padding / 2;
+            case LEFT -> 0;
         };
+
         int rightPadding = padding - leftPadding;
-        return " ".repeat(leftPadding) + content + " ".repeat(rightPadding);
+
+        return " ".repeat(leftPadding)
+                + content
+                + " ".repeat(rightPadding);
     }
 
     /**
@@ -148,16 +174,19 @@ public class Table extends Element {
      */
     private void appendAlignmentRow(StringBuilder result) {
         result.append("|");
+
         for (int i = 0; i < alignments.length; i++) {
             int width = Math.max(3, columnWidths[i]);
+
             switch (alignments[i]) {
-                case ALIGN_LEFT -> result.append(":").append("-".repeat(width)).append(" ");
-                case ALIGN_CENTER -> result.append(":").append("-".repeat(width)).append(":");
-                case ALIGN_RIGHT -> result.append(" ").append("-".repeat(width)).append(":");
-                default -> throw new IllegalStateException(
-                        "Неизвестное выравнивание столбцов"
-                );
+                case LEFT ->
+                        result.append(":").append("-".repeat(width)).append(" ");
+                case CENTER ->
+                        result.append(":").append("-".repeat(width)).append(":");
+                case RIGHT ->
+                        result.append(" ").append("-".repeat(width)).append(":");
             }
+
             result.append("|");
         }
     }
@@ -168,9 +197,10 @@ public class Table extends Element {
      * выравнивание столбцов и максимальное количество строк данных.
      */
     public static class Builder {
+
         private List<Element> header;
         private final List<List<Element>> rows = new ArrayList<>();
-        private int[] alignments;
+        private Alignment[] alignments;
         private int rowLimit = Integer.MAX_VALUE;
 
         /**
@@ -186,32 +216,29 @@ public class Table extends Element {
          *
          * @param alignments выравнивание столбцов
          * @return текущий строитель таблицы
-         * @throws NullPointerException если массив равен null
-         * @throws IllegalArgumentException если количество или
-         *         значение выравниваний некорректно
+         * @throws NullPointerException если массив или его элемент равен null
+         * @throws IllegalArgumentException если количество выравниваний некорректно
          */
-        public Builder withAlignments(int... alignments) {
+        public Builder withAlignments(Alignment... alignments) {
             Objects.requireNonNull(alignments);
+
             if (alignments.length == 0) {
                 throw new IllegalArgumentException(
                         "Требуется хотя бы одно выравнивание"
                 );
             }
+
             if (header != null && alignments.length != header.size()) {
                 throw new IllegalArgumentException(
                         "Количество элементов выравнивания должно " +
                                 "соответствовать количеству столбцов"
                 );
             }
-            for (int alignment : alignments) {
-                if (alignment != ALIGN_LEFT
-                        && alignment != ALIGN_CENTER
-                        && alignment != ALIGN_RIGHT) {
-                    throw new IllegalArgumentException(
-                            "Неизвестное выравнивание столбца: " + alignment
-                    );
-                }
+
+            for (Alignment alignment : alignments) {
+                Objects.requireNonNull(alignment);
             }
+
             this.alignments = alignments.clone();
             return this;
         }
@@ -231,11 +258,13 @@ public class Table extends Element {
                         "Лимит на количество строк должен быть положительным"
                 );
             }
+
             if (rows.size() > rowLimit) {
                 throw new IllegalArgumentException(
                         "Лимит строк не может быть меньше текущего количества строк"
                 );
             }
+
             this.rowLimit = rowLimit;
             return this;
         }
@@ -264,6 +293,7 @@ public class Table extends Element {
                         "Строка таблицы должна содержать как минимум одну ячейку"
                 );
             }
+
             if (header == null) {
                 if (alignments != null
                         && alignments.length != values.length) {
@@ -285,23 +315,30 @@ public class Table extends Element {
                     );
                 }
             }
+
             List<Element> row = new ArrayList<>(values.length);
+
             for (Object value : values) {
                 Objects.requireNonNull(value);
+
                 if (value instanceof Element element) {
                     row.add(element);
                 } else {
                     row.add(new Text(String.valueOf(value)));
                 }
             }
+
             if (header == null) {
                 header = List.copyOf(row);
+
                 if (alignments == null) {
-                    alignments = new int[values.length];
+                    alignments = new Alignment[values.length];
+                    Arrays.fill(alignments, Alignment.LEFT);
                 }
             } else {
                 rows.add(List.copyOf(row));
             }
+
             return this;
         }
 
@@ -319,6 +356,7 @@ public class Table extends Element {
                         "Таблица должна содержать заголовок"
                 );
             }
+
             return new Table(header, rows, alignments);
         }
     }
